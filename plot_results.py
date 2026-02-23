@@ -1,6 +1,5 @@
 import matplotlib.pyplot as plt
 import numpy as np
-import queue
 import pickle
 import os
 from datasets.kitti import KITTI
@@ -28,100 +27,98 @@ def save_trajectory(poses, sequence, save_dir):
 
 
 def post_processing(pred_poses, args):
+    """
+    Aggregate overlapped window predictions into per-frame relative poses.
 
-    if args["window_size"] == 2:
-        pred_poses = pred_poses.squeeze(1)
-        return np.asarray(pred_poses)
+    pred_poses shape: (num_windows, window_size-1, 6)
+    window i predicts relative motions:
+      (start->start+1), (start+1->start+2), ..., (start+ws-2 -> start+ws-1)
+    where start = i * stride, stride = window_size - overlap.
 
-    num_batchs = pred_poses.shape[0]
+    Returns:
+      rel_poses: (L-1, 6) aggregated relative poses for every adjacent frame pair.
+    """
+    ws = int(args["window_size"])
+    pred_poses = np.asarray(pred_poses)
 
-    # get poses in overlaped frames
-    q = queue.Queue(args["window_size"]-1) #The max size is 5.
-    idx = 0
-    poses = []
+    # ws==2 special case: each window has exactly 1 relative pose
+    if ws == 2:
+        return pred_poses.reshape(-1, 6).astype(np.float32)
 
-    while not q.full():
-        q.put(pred_poses[idx, :, :])
-        idx = idx + 1
+    # Prefer explicit overlap from args.pkl if present
+    overlap = int(args["overlap"]) if "overlap" in args else (ws - 1)
+    stride = ws - overlap
+    if stride <= 0:
+        raise ValueError(f"Invalid overlap={overlap} for window_size={ws}")
 
-    while idx < num_batchs:
-        # process first full queue
-        if idx == (args["window_size"]-1):
-            poses.append(q.queue[0][0, :])
+    num_windows = int(pred_poses.shape[0])
+    if num_windows <= 0:
+        raise ValueError("pred_poses has zero windows")
 
-            # implemented for specific case window_size = 3 and overlap = 2
-            avg_pose = (q.queue[0][1, :] + q.queue[1][0, :])/2
-            poses.append(avg_pose)
+    # total covered relative motions count (L-1):
+    out_len = (num_windows - 1) * stride + (ws - 1)
 
-            if args["window_size"] == 4:  
-                # implemented for specific case window_size = 4 and overlap = 3
-                avg_pose = (q.queue[0][2, :] + q.queue[1][1, :] + q.queue[2][0, :])/3
-                poses.append(avg_pose)
+    acc = np.zeros((out_len, 6), dtype=np.float64)
+    cnt = np.zeros((out_len, 1), dtype=np.float64)
 
-        elif idx < (num_batchs - 1):
-            if args["window_size"] == 3:
-                # implemented for specific case window_size = 3 and overlap = 2
-                avg_pose = (q.queue[0][1, :] + q.queue[1][0, :])/2
-                poses.append(avg_pose)
+    for i in range(num_windows):
+        base = i * stride
+        for k in range(ws - 1):
+            j = base + k
+            if 0 <= j < out_len:
+                acc[j] += pred_poses[i, k]
+                cnt[j] += 1
 
-            elif args["window_size"] == 4:  
-                # implemented for specific case window_size = 4 and overlap = 3
-                avg_pose = (q.queue[0][2, :] + q.queue[1][1, :] + q.queue[2][0, :])/3
-                poses.append(avg_pose)
+    if np.any(cnt == 0):
+        # should not happen, but prevents division by zero
+        missing = np.where(cnt.squeeze(-1) == 0)[0]
+        raise RuntimeError(f"post_processing produced uncovered indices: {missing[:20]} ...")
 
-        # process last full queue (idx == num_batchs-1)
-        else:
-            if args["window_size"] == 3:
-                # implemented for specific case window_size = 3 and overlap = 2
-                poses.append(q.queue[1][1,:])
-
-            elif args["window_size"] == 4:
-                # implemented for specific case window_size = 4 and overlap = 2
-                avg_pose = (q.queue[1][2, :] + q.queue[2][1, :])/2
-                poses.append(avg_pose)
-                poses.append(q.queue[2][2,:])
-        
-            idx = idx + 1
-
-        # update queue
-        if idx < (num_batchs-1):
-            idx = idx + 1
-            first = q.get() #dequeue first element
-            q.put(pred_poses[idx, :, :])
-
-    return np.asarray(poses)
-
-
+    return (acc / cnt).astype(np.float32)
 def recover_trajectory_and_poses(poses):
+    """
+    Integrate relative poses into absolute poses.
 
+    poses: (L-1, 6) relative motions between adjacent frames (normalized)
+    Returns:
+      predicted_poses: list of length L (includes identity pose for frame 0)
+      predicted_trajectory: list of length L
+    """
+    poses = np.asarray(poses)
     predicted_poses = []
-    # recover predicted trajectory
     predicted_trajectory = []
-    for i in range(len(poses)-1):
-        if i == 0:
-            T = np.eye(4)
 
+    # frame 0 pose (identity)
+    T = np.eye(4)
+    predicted_poses.append(T.copy())
+    predicted_trajectory.append(T[:3, 3].copy())
+
+    for i in range(len(poses)):
         angles = poses[i, :3]
         t = poses[i, 3:]
 
-        # undo normalization
+        # undo normalization (keep same constants as original code)
         mean_angles = np.array([1.7061e-5, 9.5582e-4, -5.5258e-5])
-        std_angles = np.array([2.8256e-3, 1.7771e-2, 3.2326e-3])
-        mean_t = np.array([-8.6736e-5, -1.6038e-2, 9.0033e-1])
-        std_t = np.array([2.5584e-2, 1.8545e-2, 3.0352e-1])
+        std_angles  = np.array([2.8256e-3, 1.7771e-2, 3.2326e-3])
+        mean_t      = np.array([-8.6736e-5, -1.6038e-2, 9.0033e-1])
+        std_t       = np.array([2.5584e-2, 1.8545e-2, 3.0352e-1])
 
-        [x, y, z] = np.multiply(angles, std_angles) + mean_angles
+        x, y, z = np.multiply(angles, std_angles) + mean_angles
         t = np.multiply(t, std_t) + mean_t
-        R = np.asarray(euler_to_rotation(x, y, z, seq = 'zyx'))
 
-        T_r = np.concatenate((np.concatenate([R, np.reshape(t, (3,1))], axis=1) , [[0.0, 0.0, 0.0, 1.0]] ), axis=0)
-        T_abs = np.dot(T,T_r)
-        T = T_abs
+        R = np.asarray(euler_to_rotation(x, y, z, seq='zyx'))
+        T_r = np.concatenate(
+            (np.concatenate([R, np.reshape(t, (3, 1))], axis=1),
+             [[0.0, 0.0, 0.0, 1.0]]),
+            axis=0
+        )
 
-        predicted_poses.append(T)
-        predicted_trajectory.append(T_abs[:3, 3])
+        T = np.dot(T, T_r)
+        predicted_poses.append(T.copy())
+        predicted_trajectory.append(T[:3, 3].copy())
 
     return predicted_poses, predicted_trajectory
+
   
 
 if __name__ == "__main__":
@@ -147,6 +144,9 @@ if __name__ == "__main__":
         # post processing and recover trajectory
         poses = post_processing(pred_poses, args)
         pred_poses, pred_trajectory = recover_trajectory_and_poses(poses)
+
+        # After predicted_poses computed:
+        assert len(pred_poses) >= 1, "predicted_poses empty"
         
         save_trajectory(pred_poses, sequence, 
                         save_dir=os.path.join(args["checkpoint_path"], "pred_poses"))
@@ -154,6 +154,9 @@ if __name__ == "__main__":
         # get ground truth trajectories
         test_data = KITTI(sequences=[sequence], window_size=args["window_size"])
         gt_poses = test_data.windowed_data.loc[test_data.windowed_data["sequence"]==sequence, [3, 7, 11]]
+
+        if "gt_poses" in locals() and gt_poses is not None:
+            assert len(pred_poses) == len(gt_poses), f"len(pred)={len(pred_poses)} != len(gt)={len(gt_poses)}"
 
         plt.figure()
         pred_trajectory = np.asarray(pred_trajectory)
