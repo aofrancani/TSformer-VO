@@ -1,57 +1,76 @@
+import argparse
 import os
 from glob import glob
+from pathlib import Path
+
 from PIL import Image
 from tqdm import tqdm
 
-""" Convert png to jpg images for KITTI dataset
+"""Convert KITTI sequence images from PNG (or mixed formats) to JPG.
 
-Data structure:
-|---dataset
+Default directory layout:
+|---data
     |---sequences
         |---00
-            |---image_0
+            |---image_2
                 |---000000.png
                 |---000001.png
                 |---...
-            |---image_1
-                |...
-            |---image_2
-                |---...
-            |---image_3
-                |---...
-        |---01
-        |---...
+
+Output will keep the same structure under --output_root.
 """
 
-dataset_dir = f"..\dataset\sequences"
-new_root_dir = f"..\dataset\sequences_jpg"
-image_nb = 0  # number of image folder (image_0, image_1, ... image_3)
 
-# create new directory
-if not os.path.exists(new_root_dir):
-    os.makedirs(new_root_dir)
+def parse_args():
+    parser = argparse.ArgumentParser(description="Convert KITTI images to JPG format")
+    parser.add_argument("--input_root", default="data/sequences", help="Input KITTI sequences root")
+    parser.add_argument("--output_root", default="data/sequences_jpg", help="Output root for converted JPG images")
+    parser.add_argument(
+        "--camera_ids",
+        nargs="+",
+        default=["2"],
+        help="Camera ids to convert (e.g., 0 1 2 3)",
+    )
+    parser.add_argument(
+        "--sequences",
+        nargs="+",
+        default=[f"{i:02d}" for i in range(22)],
+        help="KITTI sequence ids to convert",
+    )
+    parser.add_argument(
+        "--extensions",
+        nargs="+",
+        default=["png", "jpg", "jpeg"],
+        help="Input extensions to include",
+    )
+    parser.add_argument("--quality", type=int, default=95, help="JPG quality (1-100)")
+    return parser.parse_args()
 
-for seq_nb in range(22): # list all sequences ["00", ... "21"]
-    # sequence as 2-digit string
-    seq = "{:02d}".format(seq_nb)
-    
-    # create seq in save directory
-    seq_dir = os.path.join(new_root_dir, seq)
-    if not os.path.exists(seq_dir):
-        os.makedirs(seq_dir)
-        
-    # create image_nb directory
-    img_nb_dir = os.path.join(seq_dir, "image_{}".format(image_nb))
-    if not os.path.exists(img_nb_dir):
-        os.makedirs(img_nb_dir)
-    
-    images_list = glob(os.path.join(dataset_dir, seq, "image_{}".format(image_nb), "*"))  # paths to png images in seq
-    
-    for i in tqdm(range(len(images_list)), desc="Sequence {}: ".format(seq)):
-        img_path = images_list[i]
-        img_name = os.path.basename(img_path)
-        
-        # read png image and convert to jpg using PIL
-        img = Image.open(img_path)
-        save_dir = os.path.join(img_nb_dir, img_name.replace(".png", ".jpg"))
-        img.save(save_dir)
+
+def main():
+    args = parse_args()
+    input_root = Path(args.input_root)
+    output_root = Path(args.output_root)
+
+    output_root.mkdir(parents=True, exist_ok=True)
+
+    for seq in args.sequences:
+        for cam_id in args.camera_ids:
+            in_dir = input_root / seq / f"image_{cam_id}"
+            out_dir = output_root / seq / f"image_{cam_id}"
+            out_dir.mkdir(parents=True, exist_ok=True)
+
+            images = []
+            for ext in args.extensions:
+                images.extend(glob(os.path.join(in_dir.as_posix(), f"*.{ext}")))
+            images = sorted(images)
+
+            for img_path in tqdm(images, desc=f"Sequence {seq} image_{cam_id}"):
+                img_name = Path(img_path).stem
+                save_path = out_dir / f"{img_name}.jpg"
+                img = Image.open(img_path).convert("RGB")
+                img.save(save_path, quality=args.quality)
+
+
+if __name__ == "__main__":
+    main()
