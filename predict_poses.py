@@ -10,9 +10,9 @@ import numpy as np
 from tqdm import tqdm
 
 
-checkpoint_path = "checkpoints/Exp3"
-checkpoint_name = "checkpoint_e90"
-sequences = ["01", "03", "04", "05", "06", "07", "10"]
+checkpoint_path = r"model3"
+checkpoint_name = "checkpoint_model3_exp20"
+sequences = ["03", "04", "05", "06", "07", "10"]
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 
@@ -58,8 +58,14 @@ if torch.cuda.is_available():
 
 for sequence in sequences:
     # test dataloader
-    dataset = KITTI(transform=preprocess, sequences=[sequence],
-                    window_size=args["window_size"], overlap=args["overlap"])
+    dataset = KITTI(
+    data_path=r"D:\XVO-main\data\KITTI_TS\sequences",
+    gt_path=r"D:\XVO-main\data\KITTI_TS\poses",
+    transform=preprocess,
+    sequences=[sequence],
+    window_size=args["window_size"],
+    overlap=args["overlap"],
+    )
     test_loader = torch.utils.data.DataLoader(dataset,
                                               batch_size=1,
                                               shuffle=False,

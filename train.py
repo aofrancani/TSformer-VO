@@ -171,8 +171,8 @@ if __name__ == "__main__":
         "momentum": 0.9,  # SGD momentum
         "weight_decay": 1e-4,  # SGD momentum
         "epoch": 100,  # train iters each timestep
-    	"weighted_loss": None,  # float to weight angles in loss function
-      	"pretrained_ViT": False,  # load weights from pre-trained ViT
+        "weighted_loss": None,  # float to weight angles in loss function
+        "pretrained_ViT": False,  # load weights from pre-trained ViT
         "checkpoint_path": "checkpoints/Exp4",  # path to save checkpoint
         "checkpoint": None,  # checkpoint
     }
@@ -203,7 +203,7 @@ if __name__ == "__main__":
     with open(os.path.join(args["checkpoint_path"], 'args.pkl'), 'wb') as f:
         pickle.dump(args, f)
     with open(os.path.join(args["checkpoint_path"], 'args.txt'), 'w') as f:
-    	f.write(json.dumps(args))
+        f.write(json.dumps(args))
 
     # tensorboard writer
     TensorBoardWriter = SummaryWriter(log_dir=args["checkpoint_path"])

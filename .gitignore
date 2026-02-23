@@ -29,3 +29,8 @@ data
 .gitattributes
 checkpoints
 checkpoints/
+# ignore local checkpoints / outputs
+model1/
+model2/
+model3/
+make_kitti_ts.ps1
