@@ -20,13 +20,14 @@ class KITTI(torch.utils.data.Dataset):
     """
 
     def __init__(self,
-                 data_path=r"data/sequences_jpg",
+                 data_path=r"data/sequences",
                  gt_path=r"data/poses",
                  camera_id="2",
                  sequences=["00", "02", "08", "09"],
                  window_size=3,
                  overlap=1,
                  read_poses=True,
+                 image_extensions=("png", "jpg", "jpeg"),
                  transform=None,
                  ):
 
@@ -39,6 +40,7 @@ class KITTI(torch.utils.data.Dataset):
         self.window_size = window_size
         self.overlap = overlap
         self.transform = transform
+        self.image_extensions = tuple(ext.lower().lstrip(".") for ext in image_extensions)
 
         # KITTI normalization
         self.mean_angles = np.array([1.7061e-5, 9.5582e-4, -5.5258e-5])
@@ -144,8 +146,11 @@ class KITTI(torch.utils.data.Dataset):
         frames = []
         seqs = []
         for sequence in self.sequences:
-            frames_dir = os.path.join(self.data_path, sequence, "image_{}".format(self.camera_id), "*.jpg")
-            frames_seq = sorted(glob.glob(frames_dir))
+            frames_seq = []
+            for ext in self.image_extensions:
+                frames_dir = os.path.join(self.data_path, sequence, "image_{}".format(self.camera_id), "*.{}".format(ext))
+                frames_seq.extend(glob.glob(frames_dir))
+            frames_seq = sorted(frames_seq)
             frames = frames + frames_seq
             seqs = seqs + [sequence] * len(frames_seq)
         return frames, seqs

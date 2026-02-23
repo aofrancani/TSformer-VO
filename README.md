@@ -22,7 +22,7 @@ Official repository of "[Transformer-Based Model for Monocular Visual Odometry: 
 ## 1. Dataset
 Download the [KITTI odometry dataset (grayscale).](https://www.cvlibs.net/datasets/kitti/eval_odometry.php)
 
-In this work, we use the `.jpg` format. You can convert the dataset to `.jpg` format with [png_to_jpg.py.](https://github.com/aofrancani/DPT-VO/blob/main/util/png_to_jpg.py)
+The dataloader supports `.png`, `.jpg`, and `.jpeg` frame files.
 
 Create a simbolic link (Windows) or a softlink (Linux) to the dataset in the `dataset` folder:
 
@@ -35,7 +35,7 @@ The data structure should be as follows:
 ```
 |---TSformer-VO
     |---data
-        |---sequences_jpg
+        |---sequences
             |---00
                 |---image_0
                     |---000000.png
