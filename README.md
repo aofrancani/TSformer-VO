@@ -24,6 +24,8 @@ Download the [KITTI odometry dataset (grayscale).](https://www.cvlibs.net/datase
 
 The dataloader supports `.png`, `.jpg`, and `.jpeg` frame files.
 
+If your current dataset is PNG and you want to follow a JPG-only workflow, run `png_to_jpg.py` to generate `data/sequences_jpg` and then point scripts to that folder.
+
 Create a simbolic link (Windows) or a softlink (Linux) to the dataset in the `dataset` folder:
 
 - On Windows:
@@ -82,6 +84,17 @@ pip install -r requirements.txt
 
 **PS**: So far we are changing the settings and hyperparameters directly in the variables and dictionaries. As further work, we will use pre-set configurations with the `argparse` module to make a user-friendly interface.
 
+
+### 4.0. Optional: convert PNG dataset to JPG
+
+You can convert KITTI frames to JPG using:
+
+```bash
+python png_to_jpg.py --input_root data/sequences --output_root data/sequences_jpg --camera_ids 2
+```
+
+Then use `--data_path data/sequences_jpg` in `predict_poses.py` when running inference.
+
 ### 4.1. Training
 
 In `train.py`:
@@ -91,18 +104,30 @@ In `train.py`:
 
 ### 4.2. Inference
 
-In `predict_poses.py`:
-- Manually set the variables to read the checkpoint and sequences.
+In `predict_poses.py` run with CLI parameters, for example:
 
-| **Variables**   | **Info**                                                                                                             |
-|-----------------|----------------------------------------------------------------------------------------------------------------------|
-| checkpoint_path | String with the path to the trained model you want to use for inference.  Ex: checkpoint_path = "checkpoints/Model1" |
-| checkpoint_name | String with the name of the desired checkpoint (name of the .pth file).  Ex: checkpoint_name = "checkpoint_model2_exp19" |
-| sequences       | List with strings representing the KITTI sequences.  Ex: sequences = ["03", "04", "10"]                              |
+```bash
+python predict_poses.py --checkpoint_dir checkpoints/Exp4 --checkpoint_names checkpoint_best --sequences 03 04 10 --data_path data/sequences_jpg
+```
+
+To scan and run all checkpoints in a folder:
+
+```bash
+python predict_poses.py --checkpoint_dir checkpoints/Exp4 --scan_ckpts --sequences 03 04 10 --data_path data/sequences_jpg
+```
 
 ### 4.3. Visualize Trajectories
-In `plot_results.py`:
-- Manually set the variables to the checkpoint and desired sequences, similarly to [Inference](#42-inference)
+In `plot_results.py`, for a single checkpoint:
+
+```bash
+python plot_results.py --checkpoint_dir checkpoints/Exp4 --checkpoint_names checkpoint_best --sequences 03 04 10 --data_dir data
+```
+
+Or scan all checkpoints that already have prediction files:
+
+```bash
+python plot_results.py --checkpoint_dir checkpoints/Exp4 --scan_ckpts --sequences 03 04 10 --data_dir data
+```
 
 
 ## 5. Evaluation
