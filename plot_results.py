@@ -152,16 +152,17 @@ if __name__ == "__main__":
                         save_dir=os.path.join(args["checkpoint_path"], "pred_poses"))
 
         # get ground truth trajectories
-        test_data = KITTI(sequences=[sequence], window_size=args["window_size"])
-        gt_poses = test_data.windowed_data.loc[test_data.windowed_data["sequence"]==sequence, [3, 7, 11]]
+        # get ground truth trajectories (frame-level) from poses txt
+        gt_txt = os.path.join(args["data_dir"], "poses", f"{sequence}.txt")
+        gt_mat = np.loadtxt(gt_txt).reshape(-1, 12)   # (L, 12) 3x4 per row
+        gt_xyz = gt_mat[:, [3, 7, 11]]               # (L, 3) translation x,y,z
 
-        if "gt_poses" in locals() and gt_poses is not None:
-            assert len(pred_poses) == len(gt_poses), f"len(pred)={len(pred_poses)} != len(gt)={len(gt_poses)}"
+        assert len(pred_poses) == len(gt_xyz), f"len(pred)={len(pred_poses)} != len(gt)={len(gt_xyz)}"
 
         plt.figure()
         pred_trajectory = np.asarray(pred_trajectory)
         plt.plot([x[0] for x in pred_trajectory], [z[2] for z in pred_trajectory], "b")  # plot estimated trajectory
-        plt.plot([x[0] for x in gt_poses.values], [z[2] for z in gt_poses.values], "r")  # plot ground truth trajectory
+        plt.plot(gt_xyz[:, 0], gt_xyz[:, 2], "r")  # ground truth trajectory  # plot ground truth trajectory
         plt.grid()
         plt.title("VO - Seq {}".format(sequence))
         plt.xlabel("Translation in x direction [m]")
