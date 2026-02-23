@@ -157,7 +157,7 @@ class KITTI(torch.utils.data.Dataset):
 
     def read_gt(self):
         # Read ground truth
-        if self.read_gt:
+        if self.read_poses:
             gt = []
             for sequence in self.sequences:
                 with open(os.path.join(self.gt_path, sequence + ".txt")) as f:
